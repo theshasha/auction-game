@@ -145,6 +145,7 @@ models:
     model: kimi-k2.6
     provider: hub
     protocol: chat
+    reasoning_effort: high
     models_dev:
       provider: moonshotai
       model: kimi-k2.6

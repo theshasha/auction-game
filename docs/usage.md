@@ -20,7 +20,7 @@
 
 `vertex` 协议只支持 Vertex 快速模式的 API 密钥（`AQ.` 开头），渠道地址要写到区域为止，例如 `https://aiplatform.googleapis.com/v1/projects/项目号/locations/global`；不写项目和区域时，请求 Gemini 4 会返回 404。
 
-推理档位：模型条目写了 `reasoning_effort: low | medium | high` 就用它；没写时，模型来源列出了 `high` 就用 `high`，否则用渠道默认档位。
+推理档位：模型条目写了 `reasoning_effort: low | medium | high` 就用它；没写时，模型来源列出了 `high` 就用 `high`，否则用渠道默认档位。来源只列出思考开关、没有档位的模型，渠道默认可能不思考，新接入时看一场的任务日志里有没有 thinking；hub 的 `kimi-k2.6` 就是这样，要写 `reasoning_effort` 才思考。
 
 新增模型、改了 `models_dev` 来源或要更新能力数据和官方单价时，从 models.dev 同步快照：
 
