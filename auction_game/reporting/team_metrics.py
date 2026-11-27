@@ -1,11 +1,10 @@
 """团队赛两队对比的指标，口径见 docs/analyze.md 的"团队赛对比"；打印和命令行入口在 auction_game.cli.team_report。
 
-出价前余额用 analyze.balances_before_bids 重算，当天重判都用引擎的 resolve_bids，带阵营。计算用的比赛参数取局日志里的 game；多场合计前比较参数用场次快照的 game 段。
+出价前余额用 analyze.balances_before_bids 重算，当天重判都用引擎的 resolve_bids，带阵营。计算用的比赛参数取局日志里的 game；多场合计前比较参数用场次快照的 game 段（TeamRun.game）。
 """
 
 from __future__ import annotations
 
-import random
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,44 +12,14 @@ from pathlib import Path
 from auction_game.game.engine import resolve_bids, team_standings
 from auction_game.game.models import StandingsEntry
 from auction_game.game.settings import GameSettings
-from auction_game.reporting.analyze import balances_before_bids, collect_team_stats, load_match_logs
+from auction_game.reporting.analyze import (Mean, Ratio, balances_before_bids, bootstrap_interval, collect_team_stats,
+                                            load_match_logs)
 from auction_game.reporting.run_paths import RunPaths
 
 # 分析用的分档，不是比赛参数。
 HIGH_BID_FLOOR = 5          # "出价至少 5"的人天
 LOW_BALANCE_CEILING = 9     # "余额不超过 9"的人天
 TOP_BID_LEVELS = 3          # 最高的几档正常出价，现行参数下是 10–12
-BOOTSTRAP_ROUNDS = 20000
-BOOTSTRAP_SEED = 0
-# 多场合计前比较的比赛参数：各天奖池（含每局天数）、正赛局数和经济参数。加赛上限不比，各场实际的加赛局数在概况里。
-COMPARED_SETTINGS = ("daily_pool", "regular_matches", "initial_coins", "daily_salary", "max_bid",
-                     "super_cost", "super_bounty", "super_hit_score")
-
-
-@dataclass(frozen=True)
-class Ratio:
-    """part/whole，多场合计时分子分母各自相加。"""
-
-    part: int
-    whole: int
-
-    def __add__(self, other: Ratio) -> Ratio:
-        return Ratio(self.part + other.part, self.whole + other.whole)
-
-
-@dataclass(frozen=True)
-class Mean:
-    """total ÷ count，多场合计时分子分母各自相加；count 为 0 时没有均值。"""
-
-    total: int
-    count: int
-
-    def __add__(self, other: Mean) -> Mean:
-        return Mean(self.total + other.total, self.count + other.count)
-
-    @property
-    def value(self) -> float | None:
-        return self.total / self.count if self.count else None
 
 
 @dataclass(frozen=True)
@@ -71,12 +40,6 @@ def load_team_run(run_dir: Path) -> TeamRun:
     team_of = {pc["name"]: pc["team"] for pc in players}
     return TeamRun(run_dir.name, tuple(dict.fromkeys(team_of.values())), team_of, load_match_logs(run_dir),
                    config["game"])
-
-
-def differing_settings(runs: list[TeamRun]) -> dict[str, list]:
-    """各场取值不同的比赛参数：参数名到各场的值，按 COMPARED_SETTINGS 的顺序；都相同时为空。"""
-    return {key: [run.game[key] for run in runs] for key in COMPARED_SETTINGS
-            if any(run.game[key] != runs[0].game[key] for run in runs)}
 
 
 def _days(matches: list[dict]):
@@ -117,14 +80,6 @@ def _winner_team(results: list[dict], team_of: dict[str, str], *, supers_of=None
         team_of,
     )[0]
     return team_of[winner] if winner is not None else None
-
-
-def bootstrap_interval(samples: list[int], *, rounds: int = BOOTSTRAP_ROUNDS,
-                       seed: int = BOOTSTRAP_SEED) -> tuple[int, int]:
-    """有放回地抽同样多的样本求和，重复 rounds 次，返回 2.5% 和 97.5% 分位。"""
-    rng = random.Random(seed)
-    sums = sorted(sum(rng.choices(samples, k=len(samples))) for _ in range(rounds))
-    return sums[int(rounds * 0.025)], sums[int(rounds * 0.975)]
 
 
 def collect_team_metrics(matches: list[dict], team_of: dict[str, str]) -> dict:

@@ -22,7 +22,7 @@ from dataclasses import asdict, replace
 from auction_game.agent.log import AgentLog
 from auction_game.reporting.run_output import initialize_run
 from auction_game.reporting.run_paths import RunPaths
-from tests.support.factories import TEAM_OF, TEST_GAME, make_day, make_log, make_standings
+from tests.support.factories import NAMES, TEAM_OF, TEST_GAME, make_day, make_log, make_standings
 
 ANALYZE_GAME = replace(TEST_GAME, daily_pool=(1, 1))
 # 合成单价（每百万 token 的美元价）取得大，几百 token 的回复就有几角钱，金额好手算。
@@ -58,7 +58,18 @@ def make_matches() -> list[dict]:
     ]
 
 
-def write_matches(run_dir, matches, *, run_type="offline", players=None, team_of=None):
+PROMPTS = {"enable_predictions": False, "enable_personas": True, "enable_writing_style": True}
+
+
+def compare_roster(models, *, names=None, **seat) -> list[dict]:
+    """多场合计用的阵容：每人一个型号，默认名字是 NAMES。seat 覆盖每名玩家的快照字段。"""
+    return [{"name": name, "persona_title": f"{name}的人设", "persona_text": f"你是{name}。",
+             "execution_model": execution_model(model=model, provider="hub", max_tokens=1000, model_settings={}),
+             **seat}
+            for name, model in zip(names or NAMES, models)]
+
+
+def write_matches(run_dir, matches, *, run_type="offline", players=None, team_of=None, prompts=PROMPTS):
     """team_of 是团队赛的玩家到阵营，写进快照和每局的累计排名。"""
     first = matches[0]["match"]
     roster = deepcopy(players) if players is not None else [{"name": name} for name in first["auction_scores"]]
@@ -68,7 +79,7 @@ def write_matches(run_dir, matches, *, run_type="offline", players=None, team_of
         player["team"] = team_of[player["name"]] if team_of is not None else None
     paths = initialize_run(run_dir, {"run_type": run_type,
                                      "mode": "test_model" if run_type.endswith("-test") else "regular",
-                                     "game": first["game"], "players": roster}, "test rules")
+                                     "game": first["game"], "prompts": prompts, "players": roster}, "test rules")
     # 模型玩家创建时就写下系统提示，每人都有任务日志。
     for pc in paths.read_config()["players"]:
         player_log(run_dir, pc).system_prompt("test system prompt")

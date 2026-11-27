@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import random
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 from auction_game.agent.log import read_records
@@ -16,6 +18,51 @@ from auction_game.reporting.run_paths import REAL_RUN_TYPES, RunPaths, find_runs
 # 按任务列用量时的顺序和标签，键和 agent.tasks.TASKS 相同。
 TASK_LABELS = {"speech": "发言", "discussion": "讨论", "plan": "规划", "bid": "出价", "memory": "记忆",
                "summary": "观众总结"}
+# 多场合计前比较的比赛参数：各天奖池（含每局天数）、正赛局数和经济参数。加赛上限不比，各场实际的加赛局数另列。
+COMPARED_SETTINGS = ("daily_pool", "regular_matches", "initial_coins", "daily_salary", "max_bid",
+                     "super_cost", "super_bounty", "super_hit_score")
+BOOTSTRAP_ROUNDS = 20000
+BOOTSTRAP_SEED = 0
+
+
+@dataclass(frozen=True)
+class Ratio:
+    """part/whole，多场合计时分子分母各自相加。"""
+
+    part: int
+    whole: int
+
+    def __add__(self, other: Ratio) -> Ratio:
+        return Ratio(self.part + other.part, self.whole + other.whole)
+
+
+@dataclass(frozen=True)
+class Mean:
+    """total ÷ count，多场合计时分子分母各自相加；count 为 0 时没有均值。"""
+
+    total: int
+    count: int
+
+    def __add__(self, other: Mean) -> Mean:
+        return Mean(self.total + other.total, self.count + other.count)
+
+    @property
+    def value(self) -> float | None:
+        return self.total / self.count if self.count else None
+
+
+def differing_settings(games: list[dict]) -> dict[str, list]:
+    """各场取值不同的比赛参数：参数名到各场的值，按 COMPARED_SETTINGS 的顺序；都相同时为空。games 是各场快照的 game 段。"""
+    return {key: [game[key] for game in games] for key in COMPARED_SETTINGS
+            if any(game[key] != games[0][key] for game in games)}
+
+
+def bootstrap_interval(samples: list[int], *, rounds: int = BOOTSTRAP_ROUNDS,
+                       seed: int = BOOTSTRAP_SEED) -> tuple[int, int]:
+    """有放回地抽同样多的样本求和，重复 rounds 次，返回 2.5% 和 97.5% 分位。"""
+    rng = random.Random(seed)
+    sums = sorted(sum(rng.choices(samples, k=len(samples))) for _ in range(rounds))
+    return sums[int(rounds * 0.025)], sums[int(rounds * 0.975)]
 
 
 def played_runs(run_types: tuple[str, ...] = REAL_RUN_TYPES) -> list[Path]:
@@ -81,6 +128,7 @@ def collect_player_stats(matches: list[dict]) -> dict:
     normal_bids: dict[str, list[int]] = {name: [] for name in player_names}
     end_coins: dict[str, list[int]] = {name: [] for name in player_names}
     zero_bid_counts = {name: 0 for name in player_names}
+    days_won = dict.fromkeys(player_names, 0)
 
     for payload in matches:
         match = payload["match"]
@@ -128,6 +176,8 @@ def collect_player_stats(matches: list[dict]) -> dict:
                         unique_sniped_burn[name] += bid
                 if day["winner"] is not None:
                     normal_bids[name].append(bid)
+                if day["winner"] == name:
+                    days_won[name] += 1
                 if result["super_bid"] is not None:
                     super_uses_count[name] += 1
                     if result["super_hit"]:
@@ -149,6 +199,9 @@ def collect_player_stats(matches: list[dict]) -> dict:
             "collision_burn": collision_burn[name],
             "normal_collision_burn": normal_collision_burn[name],
             "unique_sniped_burn": unique_sniped_burn[name],
+            "days_won": days_won[name],
+            "bid_sum": sum(bids),
+            "bid_count": len(bids),
             "avg_bid": sum(bids) / len(bids) if bids else None,
             "end_coins": end_coins[name],
             "zero_bids": zero_bid_counts[name],

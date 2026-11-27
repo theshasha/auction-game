@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from auction_game.reporting.team_metrics import (Mean, Ratio, balance_prices, bid_caps, bootstrap_interval,
-                                                 collect_team_metrics, load_team_run)
+from auction_game.reporting.analyze import Mean, Ratio, bootstrap_interval
+from auction_game.reporting.team_metrics import balance_prices, bid_caps, collect_team_metrics, load_team_run
 from tests.support.analyze_runs import (TEAM_REPORT_GAME, make_matches, make_team_report_match, make_team_void_match,
                                         with_standings, write_matches)
 from tests.support.factories import TEAM_OF, make_day, make_log

@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any, Callable
 import sys
 
-from auction_game.reporting.analyze import find_latest_ai_run
-from auction_game.reporting.team_metrics import Mean, Ratio, collect_team_metrics, differing_settings, load_team_run
+from auction_game.reporting.analyze import Mean, Ratio, differing_settings, find_latest_ai_run
+from auction_game.reporting.team_metrics import collect_team_metrics, load_team_run
 
 
 @dataclass(frozen=True)
@@ -196,7 +196,7 @@ def report(run_dirs: list[Path]) -> None:
     print("团队赛对比：格子是 前队:后队，阵营按场次快照里玩家的顺序；比率写成 分子/分母，合计列分子分母各自相加")
     if len(runs) > 1 and not with_total:
         print("各场阵营名或顺序不同，不给合计")
-    differences = differing_settings(runs)
+    differences = differing_settings([run.game for run in runs])
     if differences:
         print("各场比赛参数不同：" + "；".join(
             f"{key} " + "、".join(f"{run.name} {value}" for run, value in zip(runs, values))

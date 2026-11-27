@@ -123,7 +123,11 @@ python -m auction_game.cli.analyze                    # 最新的、至少打完
 python -m auction_game.cli.analyze "logs/场次目录"   # 指定场次，离线赛要这样指定
 python -m auction_game.cli.team_report                                      # 团队赛两队对比，最新一场
 python -m auction_game.cli.team_report "logs/场次目录" ["logs/场次目录" ...]   # 一场或多场
+python -m auction_game.cli.compare --last 3                                 # 个人赛多场合计，最新 3 场至少打完一局的常规个人赛
+python -m auction_game.cli.compare "logs/场次目录" ["logs/场次目录" ...]       # 指定场次，可以含离线个人赛
 ```
+
+多场合计用来看几场下来模型之间的差距是不是真的：按实际下场的模型和推理档位对齐，改了名字也能对上。开赛记录不含规则正文和程序版本，两场之间改过提示或代码时，这条命令看不出来，要自己记得哪些场不能放在一起比。
 
 各项指标的口径见[统计说明](analyze.md)。
 
