@@ -22,6 +22,15 @@ def isolated_logs(tmp_path, monkeypatch):
     """开赛预估读 logs/ 下的历史场次，新开的场次也建在这里；测试用各自的空目录。"""
     monkeypatch.setattr("auction_game.reporting.run_paths.LOG_DIR", tmp_path / "logs")
 
+
+@pytest.fixture(autouse=True)
+def no_machine_proxy(monkeypatch):
+    """创建 HTTP 客户端时会读本机的代理变量；测试清掉它们，结果只由代码决定。"""
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+
 @pytest.fixture
 def config_files(tmp_path, monkeypatch):
     """合成目录覆盖不同协议/预算与无角色名的测试替身，不绑定生产名单。"""

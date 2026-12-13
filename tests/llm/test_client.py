@@ -418,6 +418,21 @@ def test_factory_configuration_drives_wire_request(protocol, monkeypatch):
         assert body["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
 
 
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_bracketed_ipv6_in_no_proxy_still_opens_client(protocol, monkeypatch):
+    # 代理指向不监听的本机端口，即使误发请求也不会出网。
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("NO_PROXY", "localhost,127.0.0.1,::1,[::1]")
+    factory = llm_client.ModelFactory(protocol, "m", "https://example.invalid/v1/projects/p/locations/global",
+                                      "fake-key", 1, 1)
+
+    async def open_client():
+        async with factory.open():
+            pass
+
+    asyncio.run(open_client())
+
+
 def test_channel_address_can_come_from_env(monkeypatch):
     from auction_game.llm import client as llm_client
     monkeypatch.setattr(llm_client, "load_dotenv", lambda path: None)

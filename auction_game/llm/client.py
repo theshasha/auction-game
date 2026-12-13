@@ -132,6 +132,17 @@ class BufferedRequest(WrapperModel):
         yield CompletedStreamedResponse(response, model_request_parameters=model_request_parameters)
 
 
+def _unbracket_no_proxy() -> None:
+    """去掉本进程代理例外名单里各项两头的方括号。
+
+    有的终端把 IPv6 本机地址写成 [::1] 加进 NO_PROXY，httpx2 创建客户端时读到它会抛 InvalidURL；不带方括号的 ::1 它认得。
+    """
+    for name in ("NO_PROXY", "no_proxy"):
+        if name in os.environ:
+            items = [item.strip() for item in os.environ[name].split(",")]
+            os.environ[name] = ",".join(item[1:-1] if item[:1] == "[" and item[-1:] == "]" else item for item in items)
+
+
 @dataclass(frozen=True)
 class ModelFactory:
     """保存模型配置；open() 在调用方的事件循环里创建并关闭 SDK 和 HTTP 客户端。
@@ -157,6 +168,7 @@ class ModelFactory:
 
     @asynccontextmanager
     async def open(self):
+        _unbracket_no_proxy()
         # SDK 使用注入的 HTTP 客户端，由外层 async with 统一关闭，构造失败时也会关闭。
         async with http.AsyncClient(transport=self.transport) as client:
             with ExitStack() as stack:
