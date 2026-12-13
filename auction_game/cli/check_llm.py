@@ -151,9 +151,9 @@ def check(model, config, args, code: str) -> Outcome:
         return outcome
 
     def probe():
-        started = time.monotonic()
+        started = time.perf_counter()
         result = executor(PROBE_AGENT, PROBE_PROMPT, probe_history(code), usage_limits=UsageLimits(request_limit=1))
-        return result, time.monotonic() - started
+        return result, time.perf_counter() - started
 
     try:
         result, elapsed = probe()
@@ -185,7 +185,7 @@ def check(model, config, args, code: str) -> Outcome:
     # 速度、并发和缓存各查各的，一项失败不影响其他项；程序错误时跳过剩下的检查。
     # 测速排在并发前面，免得刚被限流的渠道连带测不准。
     speed_budget = min(SPEED_BUDGET, model.max_tokens)
-    started = time.monotonic()
+    started = time.perf_counter()
     try:
         usage = build(speed_budget)(PROBE_AGENT, SPEED_PROMPT, [], usage_limits=UsageLimits(request_limit=1)).messages[-1].usage
     except CallFailedError as exc:
@@ -197,7 +197,7 @@ def check(model, config, args, code: str) -> Outcome:
         program_error(outcome, exc)
         return outcome
     else:
-        spent = time.monotonic() - started
+        spent = time.perf_counter() - started
         outcome.speed = f"{usage.output_tokens / spent:.0f} tok/s"
         outcome.details.append(f"测速：输出 {usage.output_tokens} token（含思考），耗时 {spent:.1f}s，预算 {speed_budget}")
 
@@ -205,10 +205,10 @@ def check(model, config, args, code: str) -> Outcome:
     if concurrency == 1:
         outcome.concurrency = "不查"
     else:
-        started = time.monotonic()
+        started = time.perf_counter()
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             futures = [pool.submit(probe) for _ in range(concurrency)]
-        total = time.monotonic() - started
+        total = time.perf_counter() - started
         exceptions = [exc for f in futures if (exc := f.exception())]
         bug = next((exc for exc in exceptions if not isinstance(exc, CallFailedError)), None)
         if bug is not None:
