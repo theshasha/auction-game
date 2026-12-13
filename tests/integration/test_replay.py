@@ -29,7 +29,7 @@ def check_against_requests(run_dir, data):
     paths = RunPaths(run_dir)
     players = paths.read_config()["players"]
     names = [pc["name"] for pc in players]
-    last = len(data["matches"])
+    last = len(data["matches"]) if data["finished"] else None
     records = [round_records(paths, pc["number"], last) for pc in players]
     requests = [{where: request_text(entry) for where, entry in by_round.items()} for by_round in records]
     letters = 0
@@ -129,8 +129,55 @@ def test_personal_replay(tmp_path, monkeypatch, config_files, teams_file):
     replay_command.main()
     assert (run_dir / "replay.html").exists()
     assert not (unfinished / "replay.html").exists()
-    with pytest.raises(ValueError, match="没打完"):
-        build_replay(unfinished)
+    # 观众总结还没写进公开发言就停下的场次：最终感言和观众总结的任务记录都在，但不算进最后一局。
+    partial = build_replay(unfinished)
+    assert not partial["finished"] and len(partial["matches"]) == 4
+    assert partial["matches"][-1]["cols"] == ["d1", "d2", "d3"]
+    assert data["finished"]
+
+
+def cut_player_logs(run_dir, keep):
+    """把每名玩家的任务日志截到 keep(编号, 标题) 为假的第一条记录之前，模拟比赛停在这里。"""
+    paths = RunPaths(run_dir)
+    for pc in paths.read_config()["players"]:
+        log = paths.player(pc["number"])
+        records, _ = read_records(log)
+        end = next((k for k, entry in enumerate(records[1:], 1) if not keep(pc["number"], entry["title"])),
+                   len(records))
+        log.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records[:end]),
+                       encoding="utf-8")
+
+
+def test_unfinished_replay(tmp_path, monkeypatch, capsys, config_files, teams_file):
+    configure_offline_demo(monkeypatch, config_files, teams_file)
+    run_dir = tmp_path / "20261016_120000_ai"
+    generate_demo(run_dir, test_model=True)
+    paths = RunPaths(run_dir)
+    # 停在第 2 局整理记忆：局末发言全员交了，记忆只有 1 号交了；第 2 局的局日志已存下。
+    cut_player_logs(run_dir, lambda number, title: not (
+        title == "第 2 局累计私有记忆" and number != 1 or title == "第 3 局策略规划（含首日出价）"))
+    for index in (3, 4):
+        paths.match(index).unlink()
+    speeches = paths.speeches.read_text(encoding="utf-8")
+    paths.speeches.write_text(speeches[:speeches.index("===== 第 3 局")], encoding="utf-8")
+
+    data = build_replay(run_dir)
+    assert not data["finished"]
+    assert [match["cols"] for match in data["matches"]] == [["open", "d1", "d2", "d3", "sp", "mem"],
+                                                            ["d1", "d2", "d3", "sp"]]
+    assert all(len(scores) == 2 for scores in data["scores"])
+    assert check_against_requests(run_dir, data) > 0
+
+    monkeypatch.setattr(sys, "argv", ["replay", str(run_dir)])
+    replay_command.main()
+    assert "只含前 2 局" in capsys.readouterr().out
+    assert embedded_data((run_dir / "replay.html").read_text(encoding="utf-8")) == data
+
+    # 一局都没打完：没有可回放的内容。
+    for index in (1, 2):
+        paths.match(index).unlink()
+    with pytest.raises(ValueError, match="没有可回放的内容"):
+        build_replay(run_dir)
 
 
 def embedded_data(page):

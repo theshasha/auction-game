@@ -111,10 +111,10 @@ python main.py --resume logs/<场次>  # 指定场次
 
 ```bash
 python -m auction_game.cli.replay                    # 最新的打完了的真实场次
-python -m auction_game.cli.replay "logs/场次目录"   # 指定场次，离线赛要这样指定
+python -m auction_game.cli.replay "logs/场次目录"   # 指定场次，离线赛和没打完的场次要这样指定
 ```
 
-在场次目录里生成 `replay.html`，双击用浏览器打开，可以按人、按轮次看策略、信、发言、记忆和每天的出价结果。只支持打完的场次。页面里没有 thinking、提示词原文和渠道名，可以发给别人看。
+在场次目录里生成 `replay.html`，双击用浏览器打开，可以按人、按轮次看策略、信、发言、记忆和每天的出价结果。没打完的场次只含已经打完的局，页面上标着"未完赛"。页面里没有 thinking、提示词原文和渠道名，可以发给别人看。
 
 ## 分析
 

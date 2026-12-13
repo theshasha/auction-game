@@ -47,6 +47,8 @@ h3{font-size:.8rem;line-height:1.4;font-weight:500;color:var(--muted);margin:0 0
 .tabs a{padding:5px 13px;border-radius:7px;white-space:nowrap;color:var(--muted);font-size:.93rem}
 .tabs a:hover{color:var(--text)}
 .tabs a.on{background:var(--raised);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.lead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-width:0;max-width:100%}
+.tag{font-size:.8rem;line-height:1.5;color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:2px 10px;white-space:nowrap}
 .tools{display:flex;gap:14px;align-items:center;font-size:.93rem}
 .btn{font:inherit;font-size:.93rem;line-height:1.5;padding:6px 16px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--text);cursor:pointer;display:inline-block}
 .btn:hover{background:var(--fill)}
@@ -183,6 +185,8 @@ tr.b .c.here,tr.b .c.here:hover{box-shadow:0 0 0 2px var(--b)}
 <script>
 const D = JSON.parse(document.getElementById('data').textContent);
 const P = D.players, TEAM = !!D.teams, LAST = D.matches.length - 1;
+// 打完的场次最后一局之后是最终感言和观众总结；没打完的没有这两轮，各局的发言和记忆都是局末的。
+const FINAL = D.finished ? LAST : -1;
 const st = {m: 0, r: D.matches[0].cols[0], p: 0};
 let rev = false, all = false, rk = false, toTop = false;
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${d}</svg>`;
@@ -213,16 +217,16 @@ const fmt = s => `<div class="txt">${esc(s.trim()).replace(/\*\*([^*\n]+)\*\*/g,
 function colLabel(m, r) {
   if (r === 'open') return '开局';
   if (r[0] === 't' || r[0] === 'd') return r.slice(1);
-  if (r === 'sp') return m === LAST ? '感言' : '发言';
-  return m === LAST ? '总结' : '记忆';
+  if (r === 'sp') return m === FINAL ? '感言' : '发言';
+  return m === FINAL ? '总结' : '记忆';
 }
 function roundTitle(m, r) {
   const n = `第 ${m + 1} 局`;
   if (r === 'open') return '开局发言';
   if (r[0] === 't') return `${n}讨论第 ${r.slice(1)} 轮`;
   if (r[0] === 'd') return `${n}第 ${r.slice(1)} 天`;
-  if (r === 'sp') return m === LAST ? '最终感言' : `${n}局末发言`;
-  return m === LAST ? '观众总结' : `${n}记忆`;
+  if (r === 'sp') return m === FINAL ? '最终感言' : `${n}局末发言`;
+  return m === FINAL ? '观众总结' : `${n}记忆`;
 }
 // 选中的人在这一轮已经知道本局前几天的结果。
 function knownDays(M, r) {
@@ -347,7 +351,7 @@ function speeches(entries, label) {
 function publicArea() {
   const m = st.m, M = D.matches[m], r = st.r;
   if (r === 'open') return lineup();
-  if (r === 'mem') return speeches(M.rounds.sp, m === LAST ? '最终感言' : '局末发言');
+  if (r === 'mem') return speeches(M.rounds.sp, m === FINAL ? '最终感言' : '局末发言');
   if (r === 'sp') return axisBlock(`第 ${M.days.length} 天`, M.days[M.days.length - 1]);
   if (dayOf(r) > 1) return axisBlock('昨日', M.days[dayOf(r) - 2]);
   if (m === 0) return speeches(M.rounds.open, '开局发言');
@@ -414,9 +418,9 @@ function nextRound() {
 }
 function draw() {
   const m = st.m, M = D.matches[m], r = st.r, d = dayOf(r);
-  let h = '<div class="top"><nav class="tabs">'
+  let h = '<div class="top"><div class="lead"><nav class="tabs">'
     + D.matches.map((x, k) => `<a${k === m ? ' class="on"' : ''} href="${href(k, x.cols[0], st.p)}">第 ${k + 1} 局${x.playoff ? ' 加赛' : ''}</a>`).join('')
-    + `</nav><div class="tools"><button class="btn${all ? ' on' : ''}" id="all" aria-pressed="${all}">显示全部结果</button>`
+    + `</nav>${D.finished ? '' : `<span class="tag">未完赛 · 打完 ${LAST + 1} 局</span>`}</div><div class="tools"><button class="btn${all ? ' on' : ''}" id="all" aria-pressed="${all}">显示全部结果</button>`
     + `<button class="btn${rk ? ' on' : ''}" id="rk" aria-pressed="${rk}">总排名</button>`
     + `<button class="btn icon" id="theme" title="${THEMES[theme][0]}" aria-label="${THEMES[theme][0]}">${THEMES[theme][1]}</button></div></div>`;
   if (rk) h += `<div class="card">${overall()}</div>`;

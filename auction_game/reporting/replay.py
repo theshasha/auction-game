@@ -1,4 +1,6 @@
-"""把一场打完的比赛整理成对局回放页：按轮次列出每人的策略、信、发言、记忆和每天的出价结果。
+"""把一场比赛整理成对局回放页：按轮次列出每人的策略、信、发言、记忆和每天的出价结果。
+
+没打完的场次只含已存下局日志的局，和 analyze 一致。
 
 页面是给别人看的，配置只取白名单字段：名字、人设（开了人设时）、队伍、型号和推理档位、规则参数；任务日志只取结果。
 场次快照里有渠道名和能力快照，任务日志里有 thinking 和提示词原文，这些不公开。命令行入口在 auction_game.cli.replay。
@@ -13,11 +15,11 @@ import re
 from auction_game.agent.log import read_records
 from auction_game.reporting.analyze import balances_before_bids, load_match_logs
 from auction_game.reporting.run_output import is_finished, model_label
-from auction_game.reporting.run_paths import OFFLINE_RUN_TYPES, RunPaths
+from auction_game.reporting.run_paths import RunPaths
 
 TEMPLATE = Path(__file__).with_name("replay.html")
 OUTCOME = {"won": "w", "collided": "c", "refunded": ""}
-# 任务标题到（局，列）；局为 None 的是整场最后两轮，归到最后一局。
+# 任务标题到（局，列）；局为 None 的是整场最后两轮，打完的场次归到最后一局。
 # 列：open 开局发言，t1–t3 团队赛讨论，d1–d5 出价日（d1 是规划轮），sp 发言或感言，mem 记忆或观众总结。
 TITLES = [
     (re.compile(r"^开局发言$"), lambda m: (1, "open")),
@@ -31,7 +33,7 @@ TITLES = [
 ]
 
 
-def _place(title: str, last: int) -> tuple[int, str]:
+def _place(title: str, last: int | None) -> tuple[int | None, str]:
     for pattern, where in TITLES:
         found = pattern.match(title)
         if found:
@@ -40,8 +42,11 @@ def _place(title: str, last: int) -> tuple[int, str]:
     raise ValueError(f"认不出的轮次标题：{title}")
 
 
-def round_records(paths: RunPaths, number: int, last: int) -> dict[tuple[int, str], dict]:
-    """编号为 number 的玩家每一轮的成功任务记录，键是（局，列）；last 是这场的局数。"""
+def round_records(paths: RunPaths, number: int, last: int | None) -> dict[tuple[int | None, str], dict]:
+    """编号为 number 的玩家每一轮的成功任务记录，键是（局，列）。
+
+    last 是打完的场次的局数；没打完的场次传 None，最终感言和观众总结的局记为 None，不归到任何一局。
+    """
     records, _ = read_records(paths.player(number))
     return {_place(entry["title"], last): entry for entry in records[1:] if entry["status"] == "success"}
 
@@ -54,24 +59,28 @@ def _columns(index: int, days: int, team: bool) -> list[str]:
 
 
 def build_replay(run_dir: Path) -> dict:
-    """页面数据；不是场次目录或这场没打完时报 ValueError。"""
+    """页面数据；不是场次目录或一局都没打完时报 ValueError。"""
     paths = RunPaths(run_dir)
     if not paths.config.exists():
         raise ValueError(f"{run_dir} 不是场次目录：没有 data/run_config.json")
+    if not any((paths.data / "matches").glob("*.json")):
+        raise ValueError(f"{run_dir} 一局都没打完，没有可回放的内容")
     config = paths.read_config()
-    if not is_finished(paths):
-        hint = "" if config["run_type"] in OFFLINE_RUN_TYPES else "，先续跑打完"
-        raise ValueError(f"{run_dir} 这场没打完{hint}；回放只支持打完的场次")
+    finished = is_finished(paths)
     game = config["game"]
     players = config["players"]
     names = [pc["name"] for pc in players]
     teams = list(dict.fromkeys(pc["team"] for pc in players if pc["team"]))
     team_of = [teams.index(pc["team"]) if pc["team"] else None for pc in players]
     logs = load_match_logs(run_dir)
-    last = len(logs)
+    last = len(logs) if finished else None
     results = [{where: entry["result"] for where, entry in round_records(paths, pc["number"], last).items()}
                for pc in players]
-    columns = [_columns(index, len(log["match"]["days"]), bool(teams)) for index, log in enumerate(logs, 1)]
+    # 局日志在一局最后一天结算后就存下，局末发言和整理记忆在那之后跑。没打完的场次最后一局的这两轮
+    # 可能还没做或只有部分人做完，不列出；其余各轮全员都有记录。
+    columns = [[key for key in _columns(index, len(log["match"]["days"]), bool(teams))
+                if all((index, key) in by_round for by_round in results)]
+               for index, log in enumerate(logs, 1)]
     order = [(index, key) for index, keys in enumerate(columns, 1) for key in keys]
 
     def letters_out(i, where):
@@ -140,7 +149,7 @@ def build_replay(run_dir: Path) -> dict:
     # 关了人设的场次，模型看不到人设，页面也不写。
     personas = config["prompts"]["enable_personas"]
     return {
-        "run": run_dir.name, "teams": teams or None, "maxBid": game["max_bid"], "superHit": game["super_hit_score"],
+        "run": run_dir.name, "finished": finished, "teams": teams or None, "maxBid": game["max_bid"], "superHit": game["super_hit_score"],
         "players": [{"n": pc["name"], **({"persona": pc["persona_title"]} if personas else {}), "t": team_of[i],
                      "model": model_label(pc["execution_model"]["model"],
                                           pc["execution_model"]["capabilities"]["reasoning_status"])}
